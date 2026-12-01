@@ -1,0 +1,40 @@
+{{- if and (index .Values "policy-reporter" "enabled") (index .Values "policy-reporter" "ui" "enabled") .Values.policyReporterIngress.enabled }}
+# Policy Reporter UI has no built-in auth - mirrors longhorn-system's own longhorn-acl
+# Middleware (same internal/VPN-only source ranges), not exposed to the open internet, since
+# anyone reaching it can see every PolicyReport result cluster-wide.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: policy-reporter-acl
+  namespace: {{ .Release.Namespace }}
+spec:
+  ipAllowList:
+    sourceRange: {{ .Values.policyReporterIngress.allowedSourceRanges | toYaml | nindent 6 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: policy-reporter-ui
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    cert-manager.io/cluster-issuer: {{ .Values.policyReporterIngress.certIssuer | quote }}
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.middlewares: {{ .Release.Namespace }}-policy-reporter-acl@kubernetescrd
+spec:
+  ingressClassName: {{ .Values.policyReporterIngress.ingressClassName }}
+  rules:
+    - host: {{ .Values.policyReporterIngress.host | quote }}
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: policy-reporter-ui
+                port:
+                  number: 8080
+  tls:
+    - hosts:
+        - {{ .Values.policyReporterIngress.host | quote }}
+      secretName: {{ .Values.policyReporterIngress.tlsSecretName }}
+{{- end }}

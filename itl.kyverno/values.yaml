@@ -70,3 +70,21 @@ policy-reporter:
   enabled: true
   ui:
     enabled: true
+
+# Ingress for the UI above - disabled by default (reachable only via kubectl port-forward
+# until explicitly turned on), and even once enabled, restricted to internal/VPN ranges via
+# an IP-allowlist Middleware (same pattern and ranges as longhorn-system's own admin UI) -
+# the UI has no login of its own, so it can't be left open to the internet.
+policyReporterIngress:
+  enabled: true
+  host: "policy-reporter.itlusions.com"
+  ingressClassName: itl-traefik
+  certIssuer: letsencrypt-issuer
+  tlsSecretName: policy-reporter-itlusions-com-tls
+  allowedSourceRanges:
+    - 127.0.0.1/32
+    - 10.99.1.0/24
+    - 10.99.2.0/24
+    - 10.99.99.0/24
+    - 10.99.100.0/24
+    - 192.168.1.0/24
