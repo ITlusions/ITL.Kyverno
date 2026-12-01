@@ -115,3 +115,8 @@ certExpiryCheck:
   schedule: "0 6 * * *"   # once a day
   warningDays: 30
   kubectlVersion: "v1.37.3"
+
+# externalIPs/LoadBalancer-outside-Traefik check - see the template's own comment for why
+# traefik/traefik-internal are excluded (they ARE the ingress path, not a bypass of it).
+restrictDirectExternalAccess:
+  enabled: true

@@ -1,0 +1,49 @@
+{{- if .Values.restrictDirectExternalAccess.enabled }}
+# externalIPs check adapted directly from Kyverno's own proven library policy (kyverno/policies
+# best-practices-vpol/restrict-service-external-ips), same "adapt the proven one, don't
+# reinvent" approach as disallow-latest-tag - dropped its exceptions.allowedValues reference
+# since no PolicyException is configured here.
+#
+# The LoadBalancer-type check has no equivalent library policy (checked - none exists in
+# kyverno/policies) - built directly for this cluster's own topology: traefik and
+# traefik-internal are excluded because THEIR LoadBalancer Services are the ingress path
+# itself (traefik-api, itl-traefik, traefik-internal), not something bypassing it. Any other
+# namespace's own LoadBalancer Service is the thing worth flagging - traffic reaching a pod on
+# its own external IP, skipping Traefik's routing/TLS/middleware entirely.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: {{ .Release.Name }}-restrict-direct-external-access
+  labels:
+    app.kubernetes.io/part-of: itl-kyverno
+    security.itlusions.com/control: ingress-bypass
+    security.itlusions.com/trust-domain: not-applicable
+    security.itlusions.com/action: audit-only
+  annotations:
+    policies.kyverno.io/category: "Best Practices"
+    policies.kyverno.io/severity: "medium"
+    policies.kyverno.io/description: >-
+      Flags Services that let external traffic reach a pod directly, bypassing the Traefik
+      ingress path: spec.externalIPs, or type LoadBalancer outside the traefik/
+      traefik-internal namespaces (Traefik's own ingress entry points are expected to be
+      LoadBalancer). Audit-only, permanently - never blocks.
+spec:
+  validationActions:
+    - Audit
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [services]
+  validations:
+    - expression: "!has(object.spec.externalIPs) || object.spec.externalIPs.size() == 0"
+      message: "spec.externalIPs lets traffic reach this Service directly, bypassing Traefik ingress entirely - not allowed."
+    - expression: >-
+        object.spec.type != 'LoadBalancer' ||
+        object.metadata.namespace in ['traefik', 'traefik-internal']
+      message: "a LoadBalancer-type Service outside traefik/traefik-internal gets its own external IP, bypassing Traefik's routing/TLS/middleware."
+{{- end }}
