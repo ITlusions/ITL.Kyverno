@@ -49,9 +49,12 @@ imageSigning:
   commonName: "ITlusions Image Signing"
   duration: 8760h   # 1 year
   issuerName: itl-image-signing-ca-issuer
-  # Narrow on purpose while this is new/audit-only - widen once there's a real need to audit
-  # more than ITlusions' own images.
-  matchImageGlob: "git.itlusions.com/*"
+  # Matches every image cluster-wide, not just git.itlusions.com - narrowing it there meant
+  # nothing real was ever actually checked (every other registry's images vacuously "pass"
+  # since the CEL check is trivially true when no image matches at all). Safe to widen since
+  # this is permanently Audit-only: every image that isn't signed by ITlusions' own key will
+  # now show as a real, honest "fail" in Policy Reporter - that's the point.
+  matchImageGlob: "*"
   # The leaf cert's public half, re-extracted whenever the cert rotates
   # (openssl x509 -pubkey -noout, against the itl-image-signing-cert Secret's tls.crt) - not
   # looked up live from the cluster: Kyverno's cosign.key attestor wants a bare public key,
