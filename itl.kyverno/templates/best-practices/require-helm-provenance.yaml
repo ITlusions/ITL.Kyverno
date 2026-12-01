@@ -1,0 +1,56 @@
+{{- if .Values.requireHelmProvenance.enabled }}
+# Resolves an ambiguous request: "a policy ensuring Helm tests have trackable metadata" could
+# mean (1) helm.sh/hook: test pods specifically, or (2) Helm-managed resources generally.
+# Checked this cluster live first - zero helm.sh/hook=test pods exist anywhere (reading 1 is
+# moot, nothing to check), but a real check of Deployment/StatefulSet/DaemonSet/CronJob/Job
+# resources found 10 missing app.kubernetes.io/managed-by: Helm (coredns, kube-proxy,
+# longhorn's CSI sidecars, keycloak-operator, itl-keycloak's own StatefulSet) - all legitimate:
+# core-platform components installed outside Helm, or resources an operator generates at
+# runtime from its own CRD rather than templating directly. Reading 2 is the one with real
+# signal here, so that's what this checks.
+#
+# No Kyverno library policy exists for this (checked kyverno/policies - no match for
+# helm.sh/hook or "managed-by Helm" anywhere), so this is built directly rather than adapted.
+# Secrets/ConfigMaps are deliberately NOT in scope - ad-hoc kubectl-managed credentials and
+# bootstrap secrets alongside a Helm release are common and legitimate; checking those would
+# be mostly noise, not signal.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: {{ .Release.Name }}-require-helm-provenance
+  labels:
+    app.kubernetes.io/part-of: itl-kyverno
+    security.itlusions.com/control: deployment-provenance
+    security.itlusions.com/trust-domain: not-applicable
+    security.itlusions.com/action: audit-only
+  annotations:
+    policies.kyverno.io/category: "Best Practices"
+    policies.kyverno.io/severity: "low"
+    policies.kyverno.io/description: >-
+      Flags Deployments/StatefulSets/DaemonSets/CronJobs/Jobs missing the standard
+      app.kubernetes.io/managed-by: Helm label, so a workload can be traced back to the
+      Helm release that deployed it. Audit-only, permanently - never blocks. Expect real,
+      legitimate exceptions: core-platform components installed outside Helm, and resources
+      an operator generates at runtime from its own CRD.
+spec:
+  validationActions:
+    - Audit
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets]
+      - apiGroups: ["batch"]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [jobs, cronjobs]
+  validations:
+    - expression: >-
+        has(object.metadata.labels) &&
+        object.metadata.labels['app.kubernetes.io/managed-by'] == 'Helm'
+      message: "missing app.kubernetes.io/managed-by: Helm - this workload can't be traced back to the Helm release that deployed it (audit-only, not blocking)."
+{{- end }}
