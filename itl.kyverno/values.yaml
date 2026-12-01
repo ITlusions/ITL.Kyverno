@@ -120,3 +120,9 @@ certExpiryCheck:
 # traefik/traefik-internal are excluded (they ARE the ingress path, not a bypass of it).
 restrictDirectExternalAccess:
   enabled: true
+
+# See the template's own comment for the ambiguity this resolves and why - zero
+# helm.sh/hook=test pods exist in this cluster, so this checks general Helm provenance
+# labeling on workload resources instead.
+requireHelmProvenance:
+  enabled: true
