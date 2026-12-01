@@ -1,0 +1,28 @@
+{{- if .Values.imageSigning.enabled }}
+# Leaf code-signing certificate for container images, issued by the dedicated
+# itl-image-signing-ca-issuer (ITL.CertManager.CA) - a separate trust boundary from the
+# Python-package-signing chain (ITL.Forgejo): different tooling (cosign against an OCI
+# registry, not a Forgejo generic-package upload), different control point (admission-time
+# Kyverno policy, not a reconciler), so a separate CA on purpose. "code signing" is the real
+# cert-manager Certificate.spec.usages enum value (confirmed earlier this session against this
+# cluster's installed CRD - "code signing" with a space, not "codeSigning").
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ .Values.imageSigning.secretName }}
+  namespace: {{ .Release.Namespace }}
+spec:
+  secretName: {{ .Values.imageSigning.secretName }}
+  commonName: {{ .Values.imageSigning.commonName | quote }}
+  usages:
+    - "code signing"
+    - "digital signature"
+  duration: {{ .Values.imageSigning.duration | quote }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: {{ .Values.imageSigning.issuerName }}
+    kind: ClusterIssuer
+    group: cert-manager.io
+{{- end }}

@@ -9,16 +9,40 @@ kyverno:
 
 # This wrapper's own policies (templates/), not upstream Kyverno values.
 policies:
+  # Both policies below disabled 2026-10-29 - the cluster now relies on SPIRE's own automatic
+  # ClusterSPIFFEID "default" (controllerManager.identities.clusterSPIFFEIDs.default in
+  # ITL.Identity.Spire) for identity issuance instead, considered more transparent: registration
+  # is native, visible SPIRE state (`spire-server entry show`), not an invisible admission-time
+  # mutation. Each consuming app's own chart is still responsible for actually materializing an
+  # issued identity as files (the spiffe-helper sidecar, its volumes) - same as
+  # ITL.Openproject.fork does today - this repo's spiffeHelperInject policy would have automated
+  # that part, but is turned off in favour of that staying explicit, in-repo, per app.
   spiffeHelperNonRoot:
-    enabled: true
+    enabled: false
     uid: 1000   # must match the uid the consuming app's own containers run as - this cluster's charts standardise on 1000
     gid: 1000
 
   spiffeHelperInject:
-    enabled: true
+    enabled: false
     annotation: "spiffe.itlusions.local/inject"   # set to "true" on a pod template to opt in
     sidecarName: spiffe-helper
     uid: 1000
     gid: 1000
     spiffeHelperImage: "ghcr.io/spiffe/spiffe-helper:0.11.0"
     initHelperImage: "busybox:1.37"   # only needs /bin/sh to write one file - deliberately tiny, not the spiffe-helper image itself (which has no shell at all, confirmed live in ITL.Openproject.fork)
+
+# Cluster-wide container-image signature check (ImageValidatingPolicy, not the deprecated
+# ClusterPolicy verifyImages). Permanently Audit-only by design - see
+# templates/image-signing/image-validating-policy.yaml for why this is the intended end state,
+# not a staging step towards Deny. A separate trust boundary from ITL.Forgejo's
+# package-signing chain: different signing tooling (cosign against an OCI registry), different
+# control point (admission-time, not a reconciler).
+imageSigning:
+  enabled: true
+  secretName: itl-image-signing-cert
+  commonName: "ITlusions Image Signing"
+  duration: 8760h   # 1 year
+  issuerName: itl-image-signing-ca-issuer
+  # Narrow on purpose while this is new/audit-only - widen once there's a real need to audit
+  # more than ITlusions' own images.
+  matchImageGlob: "git.itlusions.com/*"
