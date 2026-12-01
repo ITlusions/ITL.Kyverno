@@ -1,0 +1,54 @@
+{{- if .Values.sbomPresence.enabled }}
+# "Discoverable SBOM" here means an OCI referrer artifact of type sbom/cyclone-dx attached to
+# the image (the cosign attach sbom / cosign attest pattern) - checked via
+# extractPayload(image, attestations.sbom), which fetches that referrer directly, no
+# signature/attestor required for mere presence. Confirmed against this cluster: nothing here
+# currently attaches SBOMs this way (or any other way) to any image, ITlusions' own or
+# third-party - so this policy is expected to flag everything, honestly, not engineered to
+# pass.
+#
+# failurePolicy: Fail, not Ignore (unlike the other policies here) - confirmed against
+# Kyverno's own ImageValidatingPolicy docs that a runtime CEL error (which a MISSING referrer
+# raises, not a validation-false result) is silently ignored under failurePolicy: Ignore,
+# never recorded. Fail is required for a missing SBOM to actually show up as a real "fail" in
+# PolicyReports - validationActions: [Audit] still means nothing is ever blocked; Fail only
+# controls whether errors get recorded instead of swallowed.
+apiVersion: policies.kyverno.io/v1beta1
+kind: ImageValidatingPolicy
+metadata:
+  name: {{ .Release.Name }}-sbom-presence-audit
+  labels:
+    app.kubernetes.io/part-of: itl-kyverno
+    security.itlusions.com/control: sbom-presence
+    security.itlusions.com/trust-domain: not-applicable
+    security.itlusions.com/action: audit-only
+  annotations:
+    policies.kyverno.io/category: "Supply Chain Security"
+    policies.kyverno.io/severity: "low"
+    policies.kyverno.io/description: >-
+      Flags container images with no discoverable SBOM (OCI referrer of type
+      sbom/cyclone-dx). Audit-only, permanently - never blocks.
+spec:
+  failurePolicy: Fail
+  validationActions:
+    - Audit
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    - glob: "*"
+  attestations:
+    - name: sbom
+      referrer:
+        type: sbom/cyclone-dx
+  validations:
+    # Mirrors Kyverno's own sample-policy pattern (test/cli/test-image-validating-policy):
+    # extractPayload raises a CEL error (not a false result) when the referrer is missing, so
+    # evaluating .bomFormat at all both confirms presence and reads the payload in one step.
+    - expression: >-
+        images.containers.map(image, extractPayload(image, attestations.sbom).bomFormat == 'CycloneDX').all(e, e)
+      message: "container image has no discoverable SBOM (sbom/cyclone-dx referrer) - audit-only, not blocking"
+{{- end }}
