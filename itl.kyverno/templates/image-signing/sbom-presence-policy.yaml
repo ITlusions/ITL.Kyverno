@@ -40,6 +40,16 @@ spec:
         resources: ["pods"]
   matchImageReferences:
     - glob: "*"
+  # spec.attestors is a required field on this CRD even for a referrer-presence-only check
+  # like this one (confirmed live) - unused by the validation below, just satisfying the
+  # schema. Reuses ITlusions' own image-signing public key rather than inventing an unused
+  # placeholder key.
+  attestors:
+    - name: unused_placeholder
+      cosign:
+        key:
+          data: |
+{{ .Values.imageSigning.publicKey | indent 12 }}
   attestations:
     - name: sbom
       referrer:
