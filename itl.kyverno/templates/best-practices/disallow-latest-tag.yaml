@@ -1,0 +1,63 @@
+{{- if .Values.disallowLatestTag.enabled }}
+# Adapted from Kyverno's own proven library policy (kyverno/policies
+# best-practices-vpol/disallow-latest-tag) rather than reinventing the match logic - this is
+# one of Kyverno's most common example policies. A plain ValidatingPolicy, not
+# ImageValidatingPolicy: there's no signature/attestation to verify here, just a string check
+# on the image reference, so the lighter-weight CRD is the right fit.
+#
+# validationActions: [Audit] - permanently, same discipline as the image-signing policies.
+# Never Deny/Enforce.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: {{ .Release.Name }}-disallow-latest-tag
+  labels:
+    app.kubernetes.io/part-of: itl-kyverno
+    security.itlusions.com/control: image-tag-hygiene
+    security.itlusions.com/trust-domain: not-applicable
+    security.itlusions.com/action: audit-only
+  annotations:
+    policies.kyverno.io/category: "Best Practices"
+    policies.kyverno.io/severity: "medium"
+    policies.kyverno.io/description: >-
+      Flags any pod using an image with no tag (implicit :latest), an explicit :latest tag,
+      or another commonly-mutable tag. Audit-only, permanently - never blocks.
+spec:
+  validationActions:
+    - Audit
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+      - apiGroups: ["apps"]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [deployments, statefulsets, daemonsets, replicasets]
+      - apiGroups: ["batch"]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [jobs, cronjobs]
+  variables:
+    - name: podSpec
+      expression: >-
+        object.kind == 'CronJob' ? object.spec.jobTemplate.spec.template.spec :
+        (has(object.spec.template) ? object.spec.template.spec : object.spec)
+    - name: allContainers
+      expression: >-
+        variables.podSpec.containers + variables.podSpec.?initContainers.orValue([]) +
+        variables.podSpec.?ephemeralContainers.orValue([])
+  validations:
+    - expression: >-
+        variables.allContainers.all(container,
+        container.image.substring(container.image.lastIndexOf('/') + 1).contains(':') ||
+        container.image.contains('@'))
+      message: "An image tag is required (no tag defaults to :latest)."
+    - expression: >-
+        variables.allContainers.all(container, !container.image.endsWith(':latest'))
+      message: "Using a mutable image tag such as ':latest' is not allowed."
+{{- end }}

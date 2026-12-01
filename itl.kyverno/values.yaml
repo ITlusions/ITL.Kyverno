@@ -97,3 +97,21 @@ policyReporterIngress:
 # Audit (recorded for the dashboard) - never Deny, nothing is blocked.
 thirdPartyImageWarn:
   enabled: true
+
+# Standard Kyverno library policy (best-practices-vpol/disallow-latest-tag), audit-only.
+disallowLatestTag:
+  enabled: true
+
+# SBOM presence check - confirmed live that nothing in this cluster currently attaches SBOMs
+# to any image, so this is expected to flag everything honestly, not engineered to pass.
+sbomPresence:
+  enabled: true
+
+# A reconciler, not a Kyverno policy - see templates/cert-expiry/cert-expiry-cronjob.yaml for
+# why. Safety-net/visibility for "renewal didn't happen", not a substitute for cert-manager's
+# own renewal automation.
+certExpiryCheck:
+  enabled: true
+  schedule: "0 6 * * *"   # once a day
+  warningDays: 30
+  kubectlVersion: "v1.37.3"

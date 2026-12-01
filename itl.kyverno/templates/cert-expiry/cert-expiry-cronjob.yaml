@@ -1,0 +1,85 @@
+{{- if .Values.certExpiryCheck.enabled }}
+# Not a Kyverno policy - see files/check_cert_expiry.py's own docstring for why (no
+# deterministic "current time" function in Kyverno's CEL environment, confirmed live). A
+# scheduled reconciler against cert-manager's own Certificate.status.notAfter instead, same
+# reconciler-over-webhook pattern used elsewhere this session.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-check-cert-expiry
+  namespace: {{ .Release.Namespace }}
+data:
+  check_cert_expiry.py: |
+{{ .Files.Get "files/check_cert_expiry.py" | indent 4 }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ .Release.Name }}-cert-expiry-reader
+rules:
+  - apiGroups: ["cert-manager.io"]
+    resources: ["certificates"]
+    verbs: ["get", "list"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ .Release.Name }}-cert-expiry-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ .Release.Name }}-cert-expiry-reader
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Release.Name }}-cert-expiry-check
+    namespace: {{ .Release.Namespace }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ .Release.Name }}-cert-expiry-check
+  namespace: {{ .Release.Namespace }}
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ .Release.Name }}-cert-expiry-check
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: itl-kyverno
+    security.itlusions.com/control: cert-expiry-visibility
+    security.itlusions.com/trust-domain: not-applicable
+    security.itlusions.com/action: audit-only
+spec:
+  schedule: {{ .Values.certExpiryCheck.schedule | quote }}
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          serviceAccountName: {{ .Release.Name }}-cert-expiry-check
+          restartPolicy: Never
+          containers:
+            - name: check-cert-expiry
+              image: python:3.12-slim
+              command:
+                - sh
+                - -c
+                - |
+                  set -eu
+                  python -c "import urllib.request; urllib.request.urlretrieve('https://dl.k8s.io/release/{{ .Values.certExpiryCheck.kubectlVersion }}/bin/linux/amd64/kubectl', '/tmp/kubectl')"
+                  chmod +x /tmp/kubectl
+                  python /scripts/check_cert_expiry.py
+              env:
+                - name: WARNING_DAYS
+                  value: {{ .Values.certExpiryCheck.warningDays | quote }}
+              volumeMounts:
+                - name: scripts
+                  mountPath: /scripts
+                  readOnly: true
+          volumes:
+            - name: scripts
+              configMap:
+                name: {{ .Release.Name }}-check-cert-expiry
+{{- end }}
