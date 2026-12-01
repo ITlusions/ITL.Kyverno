@@ -61,3 +61,12 @@ imageSigning:
     MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+X8IK/Ejy64TEXZjzV5dHvYIFeJM
     Y2ZvpiFTxS2fpd2FrZgdVE+Hs3Ee/x5rev3YOBwtmtg7PW3wLrzGC9IHXg==
     -----END PUBLIC KEY-----
+
+# Dashboard for the PolicyReport/ClusterPolicyReport CRDs Kyverno already writes - without
+# this, the only way to see pass/fail results is kubectl get polr -A and grepping by hand
+# (confirmed live while checking the image-signing-audit policy's results). No ingress by
+# default - reach it with `kubectl port-forward` until there's a real need to expose it.
+policy-reporter:
+  enabled: true
+  ui:
+    enabled: true
