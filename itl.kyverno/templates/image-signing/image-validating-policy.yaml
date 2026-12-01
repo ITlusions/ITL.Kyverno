@@ -1,0 +1,52 @@
+{{- if .Values.imageSigning.enabled }}
+{{- $leafSecret := lookup "v1" "Secret" .Release.Namespace .Values.imageSigning.secretName }}
+{{- $caSecret := lookup "v1" "Secret" "cert-manager" "itl-image-signing-ca" }}
+{{- if and $leafSecret $caSecret }}
+# Cluster-wide container-image signature check, ImageValidatingPolicy (policies.kyverno.io) -
+# NOT the deprecated kyverno.io/v1 ClusterPolicy verifyImages style, which this server's own
+# admission warnings say is on its way out.
+#
+# validationActions: [Audit] is the deliberate, permanent state here, not a staging step
+# towards Deny - every matched image's verification result is recorded in Kyverno's own
+# PolicyReports, nothing is blocked. Flipping this to Deny/Enforce is a real option if ever
+# wanted later, but is explicitly NOT the plan this policy is built around or towards.
+#
+# attestors.cosign.certificate verifies against ITlusions' own private image-signing CA
+# (ITL.CertManager.CA's itl-image-signing-ca-issuer, a separate trust boundary from the
+# Python-package-signing chain in ITL.Forgejo) - local certificate-chain verification, not
+# Sigstore/Fulcio/Rekor. The leaf cert here is the public half only (no private key leaves
+# this policy); whoever signs a matching image holds that leaf's key separately.
+apiVersion: policies.kyverno.io/v1beta1
+kind: ImageValidatingPolicy
+metadata:
+  name: {{ .Release.Name }}-image-signing-audit
+spec:
+  failurePolicy: Ignore
+  validationActions:
+    - Audit
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    - glob: {{ .Values.imageSigning.matchImageGlob | quote }}
+  attestors:
+    # Underscore, not hyphen - this becomes a CEL identifier below (attestors.itl_image_signing_ca),
+    # and CEL identifiers can't contain hyphens.
+    - name: itl_image_signing_ca
+      cosign:
+        certificate:
+          cert:
+            value: |
+{{ index $leafSecret.data "tls.crt" | b64dec | indent 14 }}
+          certChain:
+            value: |
+{{ index $caSecret.data "tls.crt" | b64dec | indent 14 }}
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.itl_image_signing_ca])).all(e, e > 0)
+      message: "container image is not signed by ITlusions' own image-signing CA (audit-only - not blocking)"
+{{- end }}
+{{- end }}
