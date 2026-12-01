@@ -12,7 +12,18 @@
 apiVersion: policies.kyverno.io/v1beta1
 kind: ImageValidatingPolicy
 metadata:
-  name: {{ .Release.Name }}-third-party-image-signing-warn
+  name: {{ .Release.Name }}-third-party-signed-image-warn
+  labels:
+    app.kubernetes.io/part-of: itl-kyverno
+    security.itlusions.com/control: image-signing
+    security.itlusions.com/trust-domain: public-sigstore
+    security.itlusions.com/action: warn-and-audit
+  annotations:
+    policies.kyverno.io/category: "Supply Chain Security"
+    policies.kyverno.io/severity: "low"
+    policies.kyverno.io/description: >-
+      Checks third-party (non-git.itlusions.com) container images for any public Sigstore
+      keyless signature. Warn + Audit, permanently - never blocks.
 spec:
   failurePolicy: Ignore
   validationActions:

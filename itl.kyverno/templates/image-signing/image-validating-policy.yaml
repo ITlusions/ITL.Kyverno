@@ -20,7 +20,21 @@
 apiVersion: policies.kyverno.io/v1beta1
 kind: ImageValidatingPolicy
 metadata:
-  name: {{ .Release.Name }}-image-signing-audit
+  name: {{ .Release.Name }}-itlusions-registry-signed-image-audit
+  labels:
+    app.kubernetes.io/part-of: itl-kyverno
+    security.itlusions.com/control: image-signing
+    security.itlusions.com/trust-domain: itlusions-private-ca
+    security.itlusions.com/action: audit-only
+  annotations:
+    # Not read by Kyverno/ImageValidatingPolicy itself (no native category/severity field on
+    # this CRD, confirmed against its schema) - kept for human/tooling tracking only, same
+    # convention the older ClusterPolicy style used (policies.kyverno.io/category, /severity).
+    policies.kyverno.io/category: "Supply Chain Security"
+    policies.kyverno.io/severity: "medium"
+    policies.kyverno.io/description: >-
+      Verifies container images pulled from git.itlusions.com against ITlusions' own private
+      image-signing CA (ITL.CertManager.CA). Audit-only, permanently - never blocks.
 spec:
   failurePolicy: Ignore
   validationActions:
