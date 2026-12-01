@@ -89,3 +89,11 @@ policyReporterIngress:
     - 10.99.99.0/24
     - 10.99.100.0/24
     - 192.168.1.0/24
+
+# Separate from imageSigning above - that one verifies ITlusions' own registry against
+# ITlusions' own private CA; this one covers everything else (third-party images) and asks
+# whether it's signed by *anyone* via public Sigstore keyless, since there's no private-CA
+# relationship with an outside publisher to verify against. Warn (visible at apply time) +
+# Audit (recorded for the dashboard) - never Deny, nothing is blocked.
+thirdPartyImageWarn:
+  enabled: true

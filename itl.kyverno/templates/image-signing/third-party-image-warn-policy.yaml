@@ -1,0 +1,46 @@
+{{- if .Values.thirdPartyImageWarn.enabled }}
+# Separate policy from kyverno-image-signing-audit (image-validating-policy.yaml) - that one
+# checks ITlusions' own registry against ITlusions' own private CA; this one covers
+# everything ELSE (third-party images) and asks a different question: is it signed by
+# *anyone* via Sigstore keyless (Fulcio/Rekor), not specifically by ITlusions. There is no
+# private-CA relationship with a third-party publisher, so public Sigstore identity
+# verification is the only thing that can meaningfully apply here.
+#
+# validationActions: [Warn, Audit] - Warn surfaces an HTTP warning to whoever applies the
+# resource (visible at apply time, e.g. `kubectl apply` or a CI pipeline), Audit records the
+# same result in PolicyReports for the dashboard. Never Deny - nothing is blocked.
+apiVersion: policies.kyverno.io/v1beta1
+kind: ImageValidatingPolicy
+metadata:
+  name: {{ .Release.Name }}-third-party-image-signing-warn
+spec:
+  failurePolicy: Ignore
+  validationActions:
+    - Warn
+    - Audit
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["pods"]
+  matchImageReferences:
+    # Everything except ITlusions' own registry, which kyverno-image-signing-audit already
+    # covers under its own, different (private-CA) trust model.
+    - expression: >-
+        !ref.contains("git.itlusions.com")
+  attestors:
+    - name: any_sigstore_identity
+      cosign:
+        keyless:
+          # Deliberately broad - "is this signed by anyone via Sigstore keyless", not a
+          # specific publisher identity. Narrow this to real identities once there's a
+          # concrete allowlist of trusted third-party publishers to pin to.
+          identities:
+            - issuerRegExp: ".*"
+              subjectRegExp: ".*"
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.any_sigstore_identity])).all(e, e > 0)
+      message: "third-party image is not signed (no Sigstore keyless signature found) - prefer a signed image where one is available (warn-only, not blocking)"
+{{- end }}
