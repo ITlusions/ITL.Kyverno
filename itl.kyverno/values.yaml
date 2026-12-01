@@ -6,6 +6,12 @@
 kyverno:
   admissionController:
     replicas: 1   # single-cluster lab (3 worker nodes: itl-w01..03) - raise for HA once this is load-bearing, not just advisory policies
+  # Kyverno's own admission controller fetches the image manifest/signature directly from the
+  # registry to verify it - it does NOT reuse a Pod's own imagePullSecrets (confirmed live:
+  # UNAUTHORIZED against git.itlusions.com until this was set). Top-level, not under
+  # admissionController - feeds the chart's own --imagePullSecrets flag.
+  existingImagePullSecrets:
+    - forgejo-registry-creds
 
 # This wrapper's own policies (templates/), not upstream Kyverno values.
 policies:
@@ -46,3 +52,12 @@ imageSigning:
   # Narrow on purpose while this is new/audit-only - widen once there's a real need to audit
   # more than ITlusions' own images.
   matchImageGlob: "git.itlusions.com/*"
+  # The leaf cert's public half, re-extracted whenever the cert rotates
+  # (openssl x509 -pubkey -noout, against the itl-image-signing-cert Secret's tls.crt) - not
+  # looked up live from the cluster: Kyverno's cosign.key attestor wants a bare public key,
+  # and deriving one from a certificate needs a real x509 parser, not Helm/Sprig templating.
+  publicKey: |
+    -----BEGIN PUBLIC KEY-----
+    MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE+X8IK/Ejy64TEXZjzV5dHvYIFeJM
+    Y2ZvpiFTxS2fpd2FrZgdVE+Hs3Ee/x5rev3YOBwtmtg7PW3wLrzGC9IHXg==
+    -----END PUBLIC KEY-----
