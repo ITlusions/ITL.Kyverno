@@ -2,5 +2,8 @@ dependencies:
 - name: kyverno
   repository: https://kyverno.github.io/kyverno/
   version: 3.9.2
-digest: sha256:27cf26cf8e6a7219a325ec8caa3c06e23d561241154ba3b031265e81de088e2d
-generated: "2026-10-29T23:10:18.0792686+01:00"
+- name: policy-reporter
+  repository: https://kyverno.github.io/policy-reporter
+  version: 3.11.2
+digest: sha256:6653c18f1a771e7b377885485619b47782a08d07ea2cea78b5535a5691fb880f
+generated: "2026-12-01T02:26:52.9315076+01:00"
