@@ -1,0 +1,62 @@
+{{- if .Values.restrictSubordinateCaIssuer.enabled }}
+# ITL.CertManager.CA's own architecture doc (1.1-architecture.md) names this gap explicitly:
+# "There is no RBAC or admission control in this chart preventing another chart from
+# referencing the subordinate issuer directly instead of an intermediate - that would work,
+# mechanically, and defeats the entire point of having intermediates at all." This is that
+# control.
+#
+# Only cert-manager itself (the itl-subordinate-ca-issuer ClusterIssuer's own namespace) is
+# allowed to reference it directly - that's where ITL.CertManager.CA's own Certificates for the
+# purpose-specific intermediates (itl-database-client-ca, itl-workload-ca) legitimately do so;
+# see that chart's templates/subordinate-ca.yaml. Every other namespace must go through one of
+# those intermediate issuers instead - referencing the subordinate directly would mean a leaf
+# certificate chains one hop higher than intended, undermining the whole point of having
+# separate, independently-revocable intermediates per trust boundary.
+#
+# Matches by a name SUFFIX ("-subordinate-ca-issuer"), not the literal "itl-subordinate-ca-
+# issuer" alone, so this keeps working unchanged if ITL.CertManager.CA/docs/1-overview/
+# 1.6-offline-root.md's proposed per-cluster/per-trust-type subordinates ever ship - each would
+# still be a ClusterIssuer whose name ends the same way, still only legitimately referenced
+# from cert-manager's own namespace.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: {{ .Release.Name }}-restrict-subordinate-ca-issuer
+  labels:
+    app.kubernetes.io/part-of: itl-kyverno
+    security.itlusions.com/control: pki-issuer-boundary
+    security.itlusions.com/trust-domain: itlusions-internal-ca
+    security.itlusions.com/action: deny
+  annotations:
+    policies.kyverno.io/category: "Best Practices"
+    policies.kyverno.io/severity: "high"
+    policies.kyverno.io/description: >-
+      Denies any Certificate outside cert-manager's own namespace from referencing a
+      *-subordinate-ca-issuer ClusterIssuer directly - that issuer exists only to sign the
+      purpose-specific intermediate CAs (ITL.CertManager.CA), never leaf certificates for
+      consumers. Deny, permanently - this is the enforcement half of a convention that chart
+      already documents but can't enforce on its own.
+spec:
+  validationActions:
+    - Deny
+    - Audit
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["cert-manager.io"]
+        apiVersions: ["v1"]
+        operations: [CREATE, UPDATE]
+        resources: ["certificates"]
+  validations:
+    - expression: >-
+        object.metadata.namespace == {{ .Values.restrictSubordinateCaIssuer.certManagerNamespace | quote }} ||
+        object.spec.issuerRef.kind != 'ClusterIssuer' ||
+        !object.spec.issuerRef.name.endsWith('-subordinate-ca-issuer')
+      message: >-
+        this Certificate's issuerRef points directly at a subordinate CA issuer - go through
+        one of its purpose-specific intermediate issuers instead (e.g.
+        itl-database-client-ca-issuer, itl-workload-ca-issuer); only cert-manager's own
+        namespace may reference a subordinate issuer directly.
+{{- end }}
