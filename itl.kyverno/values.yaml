@@ -121,6 +121,12 @@ certExpiryCheck:
 restrictDirectExternalAccess:
   enabled: true
 
+# Denies any Certificate outside cert-manager's own namespace from referencing a
+# *-subordinate-ca-issuer ClusterIssuer directly - see the template's own comment for why.
+restrictSubordinateCaIssuer:
+  enabled: true
+  certManagerNamespace: cert-manager
+
 # See the template's own comment for the ambiguity this resolves and why - zero
 # helm.sh/hook=test pods exist in this cluster, so this checks general Helm provenance
 # labeling on workload resources instead.

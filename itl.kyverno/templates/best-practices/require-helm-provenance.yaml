@@ -49,8 +49,11 @@ spec:
         operations: [CREATE, UPDATE]
         resources: [jobs, cronjobs]
   validations:
+    # `in` guards the map lookup: indexing a missing key raises a CEL error ("no such key"), which
+    # Kyverno reports as result=error instead of fail (61 of 63 hits were errors, not real fails).
     - expression: >-
         has(object.metadata.labels) &&
+        'app.kubernetes.io/managed-by' in object.metadata.labels &&
         object.metadata.labels['app.kubernetes.io/managed-by'] == 'Helm'
       message: "missing app.kubernetes.io/managed-by: Helm - this workload can't be traced back to the Helm release that deployed it (audit-only, not blocking)."
 {{- end }}
