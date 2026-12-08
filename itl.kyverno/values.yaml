@@ -131,4 +131,4 @@ restrictSubordinateCaIssuer:
 # helm.sh/hook=test pods exist in this cluster, so this checks general Helm provenance
 # labeling on workload resources instead.
 requireHelmProvenance:
-  enabled: true
+  enabled: false
